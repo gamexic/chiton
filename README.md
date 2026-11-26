@@ -25,13 +25,24 @@ Juego de escondite en 3D que se juega directo en el navegador, sin instalar nada
 - 3 dificultades.
 - Pausa, ayuda y salida al menú en cualquier momento (tecla Esc o P).
 - Adaptado a celular, tablet y computadora; la cámara se orbita con el dedo o el mouse.
-- Sonido generado en el propio navegador (Web Audio); en celular se activa al primer toque.
+- Música real: una pista tranquila para el menú y otra de tensión suave durante la caza (ver créditos). Efectos de sonido generados en el navegador (Web Audio).
+- Botón de silencio en el menú y en la pausa. En celular el sonido se activa al primer toque.
+- Zoom con la rueda del mouse, pellizco en pantalla táctil o las teclas + y -.
 
 ## Detalles técnicos
 
 - Un solo archivo `index.html` (Three.js r128 desde CDN; texturas y entornos incrustados).
 - Interfaz en español.
 - Sin cuentas, sin anuncios y sin enviar datos a ningún servidor.
+
+## Música (CC0)
+
+Ambas pistas son de dominio público (CC0 1.0), de OpenGameArt, recodificadas a 96 kbps:
+
+- `music/menu-lofi-chill.mp3`: "Chill lofi inspired [loop edit]", de omfgdude (edición del bucle por qubodup). https://opengameart.org/content/chill-lofi-inspired-loop-edit
+- `music/caza-tension-suave.mp3`: "Insistent: background loop", de yd. https://opengameart.org/content/insistent-background-loop
+
+No requieren atribución; se citan por cortesía.
 
 ## Nota
 

@@ -344,9 +344,9 @@ function unlockAudio(){
       silentEl=document.createElement('audio');silentEl.src='data:audio/wav;base64,'+btoa(bin);silentEl.loop=true;silentEl.setAttribute('playsinline','');silentEl.volume=.01;silentEl.style.display='none';document.body.appendChild(silentEl)}
       const pr=silentEl.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}
     audioUnlocked=true}
-}
+  musicApply()}
 for(const ev of['touchstart','touchend','pointerdown','click','keydown'])window.addEventListener(ev,unlockAudio,{passive:true});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running'){try{ac.resume()}catch(e){}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running'){try{ac.resume()}catch(e){}}musicApply()});
 function tone(f,d,type='sine',v=.12,when=0,slide=0,dst){if(!ac||muted)return;try{const t=ac.currentTime+when,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,slide),t+d);
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(dst||master);o.start(t);o.stop(t+d+.02)}catch(e){}}
 function nz(d,freq,q=1,v=.2,when=0,type='bandpass',slide=0){if(!ac||muted||!noiseBuf)return;try{const t=ac.currentTime+when,s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noiseBuf;s.loop=true;f.type=type;f.frequency.setValueAtTime(freq,t);if(slide)f.frequency.exponentialRampToValueAtTime(Math.max(30,slide),t+d);f.Q.value=q;
@@ -378,11 +378,34 @@ function snd(k,vol=1){if(muted)return;unlockAudio();if(!ac)return;const v=vol;
   case'enter':tone(98,1.2,'sawtooth',.2*v,0,60);tone(104,1.2,'sawtooth',.15*v,0,64);nz(1,150,1,.15*v);tone(1760,.12,'square',.06*v,.7);break;
   case'beat':tone(60,.12,'sine',.5*v,0,40);tone(55,.14,'sine',.45*v,.17,38);break;
   }}
-let droneNodes=null;
-function droneOn(on){if(!ac||muted)return;try{if(on&&!droneNodes){const g=ac.createGain();g.gain.value=0;g.gain.linearRampToValueAtTime(.07,ac.currentTime+2);const o1=ac.createOscillator(),o2=ac.createOscillator(),f=ac.createBiquadFilter();o1.type='sawtooth';o2.type='sawtooth';o1.frequency.value=55;o2.frequency.value=55.7;f.type='lowpass';f.frequency.value=220;
-  o1.connect(f);o2.connect(f);f.connect(g);g.connect(master);o1.start();o2.start();droneNodes={g,o1,o2}}
-  else if(!on&&droneNodes){const d=droneNodes;droneNodes=null;d.g.gain.linearRampToValueAtTime(0,ac.currentTime+.8);setTimeout(()=>{try{d.o1.stop();d.o2.stop()}catch(e){}},1000)}}catch(e){}}
-function setMuted(m){muted=m;store.set('mute',m);if(master)master.gain.value=m?0:.9;if(m)droneOn(false);const t=$('#mt');if(t)t.textContent=m?'Silencio':'Sonido';const w=$('#mw');if(w)w.style.opacity=m?0:1}
+/* Música: pistas CC0 reales (carpeta music/, OpenGameArt). Un solo <audio> reutilizado (en iPhone solo se puede arrancar por código un elemento ya desbloqueado)
+   y enlazado a WebAudio para controlar el volumen (en iPhone audio.volume no hace nada). Sin música sintetizada. */
+const TRACKS={menu:'music/menu-lofi-chill.mp3',hunt:'music/caza-tension-suave.mp3'},MVOL={menu:.34,hunt:.3};
+const MUS={el:null,g:null,want:'menu',cur:null,src:null,duck:false,tok:0,playing:false,pending:null};
+function musicEl(){
+  if(MUS.el||!ac)return MUS.el;
+  const el=new Audio();el.preload='auto';el.loop=true;el.setAttribute('playsinline','');
+  try{const n=ac.createMediaElementSource(el);MUS.g=ac.createGain();MUS.g.gain.value=0;n.connect(MUS.g);MUS.g.connect(master)}catch(e){MUS.g=null}
+  el.addEventListener('error',()=>{MUS.playing=false;MUS.pending=null});
+  MUS.el=el;return el}
+function musicVol(t){const el=MUS.el;if(!el||!ac)return;const v=(MVOL[MUS.cur]||0)*(MUS.duck?.35:1);
+  if(MUS.g){const p=MUS.g.gain,n=ac.currentTime;try{p.cancelScheduledValues(n);p.setValueAtTime(p.value,n);p.linearRampToValueAtTime(v,n+t)}catch(e){p.value=v}}else el.volume=Math.min(1,v)}
+function musicApply(){
+  if(!ac)return;const el=musicEl();if(!el)return;
+  const want=(muted||document.hidden)?null:MUS.want,t=++MUS.tok;
+  if(!want){if(!el.paused){MUS.cur=null;musicVol(.25);setTimeout(()=>{if(MUS.tok===t)el.pause()},300)}MUS.playing=false;MUS.pending=null;return}
+  if(MUS.pending===want||(MUS.cur===want&&MUS.playing&&!el.paused)){MUS.tok--;return}
+  const go=()=>{if(MUS.tok!==t)return;
+    if(MUS.src!==want){el.src=TRACKS[want];MUS.src=want}
+    MUS.cur=want;MUS.pending=want;
+    if(MUS.g){const n=ac.currentTime;try{MUS.g.gain.cancelScheduledValues(n);MUS.g.gain.setValueAtTime(0,n)}catch(e){}}
+    const done=ok=>{if(MUS.tok!==t)return;MUS.pending=null;MUS.playing=ok;if(ok){musicVol(1.4);if(!MUS.warm){MUS.warm=1;if(/^http/.test(location.protocol))setTimeout(()=>{try{for(const k in TRACKS)if(k!==want)fetch(TRACKS[k]).catch(()=>{})}catch(e){}},3000)}}};
+    let pr;try{pr=el.play()}catch(e){done(false);return}
+    if(pr&&pr.then)pr.then(()=>done(true),()=>done(false));else done(true)};
+  if(!el.paused&&MUS.cur&&MUS.cur!==want){MUS.cur=null;musicVol(.45);setTimeout(go,480)}else go()}
+function musicSet(ph){MUS.want=ph;musicApply()}
+function musicDuck(on){if(MUS.duck===on)return;MUS.duck=on;if(MUS.playing)musicVol(.35)}
+function setMuted(m){muted=m;store.set('mute',m);if(master)master.gain.value=m?0:.9;musicApply();const t=$('#mt');if(t)t.textContent=m?'Silencio':'Sonido';const w=$('#mw');if(w)w.style.opacity=m?0:1}
 
 /* ---------- three ---------- */
 let renderer;
@@ -454,11 +477,11 @@ function makeEnv(m){const es=new THREE.Scene();const top=new THREE.Color(m.bg).m
   const pm=new THREE.PMREMGenerator(renderer);const t=pm.fromScene(es,.03).texture;pm.dispose();es.traverse(o=>{if(o.geometry)o.geometry.dispose()});return t}
 
 /* ---------- cámara orbital ---------- */
-const cam={az:.6,el:.95,dist:34,tx:0,tz:0,ty:0,gx:0,gz:0,gdist:34,gaz:null,shake:0,paz:0,pel:0};
+const cam={az:.6,el:.95,dist:34,tx:0,tz:0,ty:0,gx:0,gz:0,gdist:34,gaz:null,shake:0,paz:0,pel:0,zt:-1e9};
 function updateCam(dt){
   /* el gesto de orbitar llega a saltos (eventos de puntero irregulares): se reparte entre cuadros con un filtro suave */
   if(cam.paz||cam.pel){const k=1-Math.exp(-26*dt),da=cam.paz*k,de=cam.pel*k;cam.paz-=da;cam.pel-=de;cam.az+=da;const ne=clamp(cam.el+de,.3,1.35);if(ne!==cam.el+de)cam.pel=0;cam.el=ne;if(Math.abs(cam.paz)<1e-4)cam.paz=0;if(Math.abs(cam.pel)<1e-4)cam.pel=0}
-  cam.tx=lerp(cam.tx,cam.gx,1-Math.exp(-4*dt));cam.tz=lerp(cam.tz,cam.gz,1-Math.exp(-4*dt));cam.dist=lerp(cam.dist,cam.gdist,1-Math.exp(-3*dt));
+  cam.tx=lerp(cam.tx,cam.gx,1-Math.exp(-4*dt));cam.tz=lerp(cam.tz,cam.gz,1-Math.exp(-4*dt));cam.dist=lerp(cam.dist,cam.gdist,1-Math.exp(-(performance.now()-cam.zt<500?12:3)*dt));
   const D=cam.dist*(innerHeight>innerWidth?1.18:1),cd=Math.cos(cam.el)*D;
   camera.position.set(cam.tx+Math.sin(cam.az)*cd,cam.ty+Math.sin(cam.el)*D,cam.tz+Math.cos(cam.az)*cd);
   if(cam.shake>0){cam.shake=Math.max(0,cam.shake-dt*2.2);camera.position.x+=(Math.random()-.5)*cam.shake;camera.position.y+=(Math.random()-.5)*cam.shake}
@@ -471,11 +494,13 @@ cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catc
   if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch0=Math.hypot(a.x-b.x,a.y-b.y);pdist0=cam.gdist;tapInfo=null}else tapInfo=ptrs.get(e.pointerId)});
 cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   if(ptrs.size===1){cam.paz-=dx*.006;cam.pel+=dy*.004}
-  else if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0>0)cam.gdist=clamp(pdist0*pinch0/d,9,42)}});
+  else if(ptrs.size===2){const [a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch0>0)cam.gdist=clamp(pdist0*pinch0/d,9,42);cam.zt=performance.now()}});
 const endp=e=>{const p=ptrs.get(e.pointerId);ptrs.delete(e.pointerId);
   if(p&&e.type==='pointerup'&&Math.hypot(p.x-p.sx,p.y-p.sy)<10&&performance.now()-p.t<500&&ptrs.size===0&&onTap)onTap(e.clientX,e.clientY)};
 cv.addEventListener('pointerup',endp);cv.addEventListener('pointercancel',endp);
-cv.addEventListener('wheel',e=>{e.preventDefault();cam.gdist=clamp(cam.gdist+e.deltaY*.02,9,42)},{passive:false});
+/* zoom: proporcional a la distancia (cada giro cambia ~20 %), con deltaMode normalizado (Firefox manda líneas, no píxeles) y respuesta rápida mientras se usa */
+function zoomBy(f){cam.gdist=clamp(cam.gdist*f,9,42);cam.zt=performance.now()}
+cv.addEventListener('wheel',e=>{e.preventDefault();let dy=e.deltaY*(e.deltaMode===1?33:e.deltaMode===2?innerHeight:1);dy=clamp(dy,-240,240);zoomBy(Math.exp(dy*(e.ctrlKey?.01:.0022)))},{passive:false});
 
 /* proyección a pantalla */
 const _v=new THREE.Vector3();
@@ -505,7 +530,7 @@ function updateRT(dt){if(!RT.length)return;for(let i=0;i<RT.length;i++){const o=
 function clearRT(){RT.length=0}
 /* retenciones de juego (pausa, ayuda): mientras haya una, el tiempo de la partida no avanza */
 const HOLDS=new Set();
-function setHold(k,on){if(on)HOLDS.add(k);else HOLDS.delete(k);G.hold=HOLDS.size>0}
+function setHold(k,on){if(on)HOLDS.add(k);else HOLDS.delete(k);G.hold=HOLDS.size>0;musicDuck(G.hold)}
 function updateTweens(dt){for(let i=tweens.length-1;i>=0;i--){const w=tweens[i];w.t+=dt;if(w.t<0)continue;const k=Math.min(1,w.t/w.dur);w.fn(k);if(k>=1){tweens.splice(i,1);if(w.done)w.done()}}}
 /* ---------- ACTIVOS REALES: fotos de cielo (HDRI), texturas y modelos con esqueleto ---------- */
 const IMGS={},ENVS={},RIG={};let ASSETS_OK=false;
@@ -988,10 +1013,10 @@ let exitArm=0;
 function resetExit(){exitArm=0;const b=$('#pExit');b.classList.remove('arm');b.textContent='Salir al menú'}
 function syncPauseMute(){$('#pMute').textContent=muted?'Sonido: apagado':'Sonido: encendido';$('#pMute').setAttribute('aria-pressed',muted?'true':'false')}
 function openPause(){if(!inRound()||!$('#pause').hidden||!$('#help').hidden||(G.state==='hunt'&&G.over&&!$('#end').hidden))return;
-  setHold('pause',true);resetExit();syncPauseMute();$('#pause').hidden=false;droneOn(false);  const t=$('#pauseSub');t.textContent=G.state==='hunt'?'El tiempo y el cazador están detenidos.':G.state==='count'?'La cuenta atrás está detenida.':'Aún no empezó la ronda.';
+  setHold('pause',true);resetExit();syncPauseMute();$('#pause').hidden=false;  const t=$('#pauseSub');t.textContent=G.state==='hunt'?'El tiempo y el cazador están detenidos.':G.state==='count'?'La cuenta atrás está detenida.':'Aún no empezó la ronda.';
   try{$('#pResume').focus({preventScroll:true})}catch(e){}}
-function closePause(){if($('#pause').hidden)return;$('#pause').hidden=true;setHold('pause',false);resetExit();if(G.state==='hunt'&&!G.over)droneOn(true)}
-function exitToMenu(){clearRT();HOLDS.clear();G.hold=false;$('#pause').hidden=true;$('#help').hidden=true;resetExit();clearWarn();G.aim=false;G.speed=1;$('#rock').classList.remove('aim');$('#fast').hidden=true;$('#fast').classList.remove('aim');
+function closePause(){if($('#pause').hidden)return;$('#pause').hidden=true;setHold('pause',false);resetExit()}
+function exitToMenu(){clearRT();HOLDS.clear();G.hold=false;musicDuck(false);$('#pause').hidden=true;$('#help').hidden=true;resetExit();clearWarn();G.aim=false;G.speed=1;$('#rock').classList.remove('aim');$('#fast').hidden=true;$('#fast').classList.remove('aim');
   const f=$('#feed');if(f)f.innerHTML='';backToMenu()}
 function pauseKey(e){if(e.repeat)return;const k=e.key;
   if(k==='Escape'||k==='p'||k==='P'){if(!$('#pause').hidden){closePause();e.preventDefault()}else if(!$('#help').hidden){if(k==='Escape'){closeHelp();e.preventDefault()}}else if(inRound()&&!$('#pz').hidden){openPause();e.preventDefault()}}}
@@ -1001,6 +1026,7 @@ function initMenu(){
   $('#pHelp').onclick=openHelp;$('#pMute').onclick=()=>{unlockAudio();setMuted(!muted);syncPauseMute()};
   $('#pExit').onclick=()=>{if(G.state==='pick'||exitArm){exitToMenu();return}exitArm=1;const b=$('#pExit');b.classList.add('arm');b.textContent='¿Seguro? Se pierde la ronda';setTimeout(()=>{if(exitArm&&!$("#pause").hidden)resetExit()},5000)};
   addEventListener('keydown',pauseKey);
+  addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||G.hold)return;const k=e.key;if(k==='+'||k==='=')zoomBy(.85);else if(k==="-"||k==="_")zoomBy(1.18)});
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&G.state==='hunt'&&!G.over&&$('#end').hidden)openPause()});
   const maps=$('#maps');MAPS.forEach((m,i)=>{const b=document.createElement('button');b.className='mapc'+(i===mapIdx?' sel':'');b.innerHTML=timg(THUMB.maps[m.id],m.name)+`<div class="t"><b></b><small></small></div>`;b.querySelector('b').textContent=m.name;b.querySelector('small').textContent=m.blurb;
     b.onclick=()=>{mapIdx=i;store.set('map',i);maps.querySelectorAll('.mapc').forEach((e,j)=>e.classList.toggle('sel',j===i));buildMap(i);snd('pick',.6)};maps.appendChild(b)});
@@ -1030,7 +1056,7 @@ function addScrollers(){
   setInterval(upd,500);
   more.onclick=()=>{if(more.classList.contains('up'))menu.scrollTo({top:0,behavior:'smooth'});else menu.scrollBy({top:Math.max(200,menu.clientHeight*.7),behavior:'smooth'})};upd()}
 function newRound(){
-  clearRT();HOLDS.clear();G.hold=false;$('#pause').hidden=true;
+  clearRT();HOLDS.clear();G.hold=false;musicDuck(false);$('#pause').hidden=true;
   G.state='pick';G.over=false;G.sel=-1;G.H=null;G.caughtN=0;G.rocks=3;G.stam=100;G.aim=false;G.speed=1;G.endShown=false;G.counted=false;G.warned=false;
   buildMap(mapIdx);clearLabels();setupPlayers();clearWarn();
   G.players.filter(p=>!p.me&&p.n<G.myN).forEach(botPick);
@@ -1062,11 +1088,11 @@ function startHunt(){
   show('hud','intro');updateRoster();refreshSpotLabels();$('#timer').textContent=Math.floor(D.t/60)+':'+String(D.t%60).padStart(2,'0');
   $('#intro').innerHTML=`<div class="hbanner"><small>¡ENTRA EL CAZADOR!</small><h2></h2><p></p></div>`;$('#intro h2').textContent=def.name;$('#intro p').textContent=def.tag;
   rt(()=>{if(G.state==='hunt')$('#intro').hidden=true},3300);
-  snd('enter',1);droneOn(true);if(!store.get('tut',0))rt(()=>{if(G.state==='hunt'&&!store.get('tut',0))openHelp()},900);
+  snd('enter',1);musicSet('hunt');if(!store.get('tut',0))rt(()=>{if(G.state==='hunt'&&!store.get('tut',0))openHelp()},900);
   const e0=renderer.toneMappingExposure;tween(1.4,k=>{renderer.toneMappingExposure=e0*(.35+.65*Math.abs(Math.sin(k*Math.PI*5)*(1-k)+k*.0)+0*k);if(k>=1)renderer.toneMappingExposure=e0},()=>{renderer.toneMappingExposure=e0});
   cam.gx=H.pos.x*.6;cam.gz=H.pos.z*.6;cam.gdist=18;cam.el=.78;{const tg=bubble(H.pos,def.name,'y',9999,()=>new THREE.Vector3(H.pos.x,H.top,H.pos.z));tg.fixed=true}
   toast('Cazador: '+def.name+'. ¡No hagas ruido!');}
-function endRound(win){if(G.state==='end')return;G.over=true;clearWarn();droneOn(false);G.state='end';if(win)snd('win',1);showEnd(win&&!G.me.caught,true)}
+function endRound(win){if(G.state==='end')return;G.over=true;clearWarn();musicSet('menu');G.state='end';if(win)snd('win',1);showEnd(win&&!G.me.caught,true)}
 function showEnd(win,final){
   if(!G.counted&&(final||G.me.caught)){G.counted=true;const st=store.get('stats',{r:0,w:0});st.r++;if(win)st.w++;store.set('stats',st);$('#rec').textContent=`Partidas: ${st.r} · Veces que sobreviviste: ${st.w}`}
   const H=G.H,list=G.players.slice().sort((a,b)=>(a.caught-b.caught)||(b.caughtAt-a.caughtAt));
@@ -1079,7 +1105,7 @@ function showEnd(win,final){
   if(!final){const k=document.createElement('button');k.className='btn alt sm';k.textContent='Seguir mirando';k.onclick=()=>{el.hidden=true;$('#fast').hidden=false;$('#pz').hidden=false;G.endShown=false};c.querySelector('.row').appendChild(k)}
   el.appendChild(c);el.hidden=false;$('#hud').hidden=false;$('#pz').hidden=true;
   $('#again').onclick=()=>{unlockAudio();newRound()};$('#chg').onclick=()=>{backToMenu()}}
-function backToMenu(){clearRT();HOLDS.clear();G.hold=false;G.state='menu';droneOn(false);show('menu');buildMap(mapIdx);clearLabels();G.H=null;cam.gx=0;cam.gz=0;cam.gdist=38;cam.el=.85}
+function backToMenu(){clearRT();HOLDS.clear();G.hold=false;musicDuck(false);G.state='menu';musicSet('menu');show('menu');buildMap(mapIdx);clearLabels();G.H=null;cam.gx=0;cam.gz=0;cam.gdist=38;cam.el=.85}
 /* botones de acción */
 $('#rock').addEventListener('click',()=>{unlockAudio();if(G.state!=='hunt'||G.me.caught)return;if(G.rocks<=0){toast('Ya no te quedan rocas');return}G.aim=!G.aim;$('#rock').classList.toggle('aim',G.aim);if(G.aim)toast('Toca el mapa donde quieres que caiga la roca')});
 $('#shh').addEventListener('click',()=>{unlockAudio();if(G.state!=='hunt'||G.me.caught)return;
